@@ -1,14 +1,21 @@
 # Il Grugno: ladro di Capodanno
 
+![Tre telefoni vicini mostrano un’unica scena](anteprima.jpg)
+
+**Si gioca qui: <https://digitarti.github.io/il-grugno/>**
+
 Giochi da tavola per la notte di San Silvestro. Ognuno entra dal proprio telefono, li appoggiate vicini e diventano **un solo schermo**: palla, slitte e fuochi d'artificio passano da un telefono all'altro.
 
 Web app statica: nessun server da gestire, nessuna dipendenza, nessuna compilazione.
 
 ## Pubblicarla
 
+Questa repo è già online con GitHub Pages: ogni push su `main` aggiorna il gioco in un minuto o due. Dopo un aggiornamento, ricaricate la pagina su tutti i telefoni. Per farne una copia tua:
+
 1. Metti questi file in una repo pubblica su GitHub.
 2. *Settings → Pages → Deploy from a branch → main / (root)*.
 3. L'indirizzo sarà `https://TUONOME.github.io/NOMEREPO/`. Serve https: aprire i file dal computer non basta.
+4. In `index.html` cambia l'indirizzo nelle righe `og:url` e `og:image`: servono all'anteprima che appare quando condividi il link (l'immagine è `anteprima.jpg`).
 
 ## La serata, passo per passo
 
