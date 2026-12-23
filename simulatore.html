@@ -16,13 +16,14 @@ aside{position:fixed;z-index:8;right:0;bottom:0;width:230px;background:#1d140eee
 aside h2{font-size:15px;margin:0 0 6px}#k{width:206px;height:206px;display:block;background:#0b0806;border-radius:8px}
 #l{list-style:none;margin:8px 0 0;padding:0}#l li{padding:2px 0}#av{color:#ffd24a;margin:8px 0 0;min-height:1.2em}.leg{opacity:.8;font-size:13px;margin:6px 0 0}
 </style></head>
-<body><header><b>Simulatore</b><span>Telefoni: <span id="n"></span></span><span id="m"></span><button id="sp">Sposta i telefoni</button><button id="rif">Ricomincia la calibrazione</button><button id="auto">Strisciate automatiche</button></header>
+<body><header><b>Simulatore</b><span>Telefoni: <span id="n"></span></span><span id="m"></span><button id="sp">Sposta i telefoni</button><button id="rif">Ricomincia la calibrazione</button><button id="auto">Strisciate automatiche</button><button id="foto">Calibra con una foto</button></header>
 <div id="t"></div>
-<aside><h2>Vero e rilevato</h2><canvas id="k" width="412" height="412"></canvas><p class="leg">Pieno: dove sta davvero. Tratteggio: dove lo ha messo il gioco.</p><ul id="l"></ul><p id="av"></p></aside>
+<aside><h2>Vero e rilevato</h2><canvas id="k" width="412" height="412"></canvas><p class="leg">Pieno: dove sta davvero. Tratteggio: dove lo ha messo il gioco.</p><ul id="l"></ul><p id="av"></p><canvas id="ff" width="800" height="600" hidden style="width:206px;border-radius:8px;margin-top:8px"></canvas></aside>
 <script type="module">
 // Più telefoni finti nella stessa pagina, senza rete: per provare calibrazione e giochi da soli.
 // Ogni telefono sta sul tavolo con centro (cx,cy) e angolo a in gradi, anche storto: il gioco non lo sa, deve scoprirlo dalle strisciate.
 import { autoLayout, rect, GAP } from './js/world.js';
+import { omografia, proietta } from './js/foto.js';
 const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),n=Math.min(10,Math.max(1,+Q.get('n')||4)),NOMI=['Anna','Beppe','Carla','Dino','Elsa','Furio','Gina','Hugo','Irma','Lele'],DIM=[[390,760],[360,720],[412,800],[375,667],[390,760],[393,770],[360,740],[430,840],[390,700],[384,760]];
 const FORME=[['fila','Tutti dritti'],['fronte','Due file di fronte'],['croce','A croce']],PXCM=60,t=$('t'),aspetta=ms=>new Promise(r=>setTimeout(r,ms));
 const TAVOLO=Array.from({length:4},()=>'BCDFGLMNPRSTVZ'[Math.random()*14|0]).join(''); // canale proprio: due simulatori aperti nello stesso browser non si parlano sopra
@@ -106,6 +107,19 @@ async function auto(){if(occupato)return;blocca(true);if(!await daCapo())return 
     if(preso(c.j)){fuori.splice(fuori.indexOf(c.j),1);dentro.push(c.j)}else{saltati.push(c.i+'>'+c.j);window.ultimoErrore=F[0].R.err}}
   blocca(false);const c=confronto(),ok=c.filter(x=>x.vis&&!x.girato).length;avviso(`${colpi} strisciate: ${ok} telefoni su ${c.length} collegati col verso giusto, scarto massimo ${Math.max(...c.map(x=>x.cm||0)).toFixed(1).replace('.',',')} cm.${fuori.length?' Il gioco dice: '+(window.ultimoErrore||'niente'):''}`);return c}
 
+/* --- foto finta: quello che gli schermi mostrano davvero, visto da una fotocamera storta; chi fotografa ha il telefono in mano --- */
+function scatta(chi,seme=Math.random){
+  const L=D.filter(d=>d!==chi),W=2000,H=1500,B=L.map(d=>limiti(d,20)),cx=(Math.min(...B.map(b=>b[0]))+Math.max(...B.map(b=>b[2])))/2,cy=(Math.min(...B.map(b=>b[1]))+Math.max(...B.map(b=>b[3])))/2,incl=.2+seme()*.35,verso=seme()*360,rulla=seme()*360;let q=1200;
+  const vede=(x,y)=>{const a=giro(x-cx,y-cy,verso),z=q+a[1]*Math.sin(incl),b=giro(a[0]/z*1500,a[1]*Math.cos(incl)/z*1500,rulla);return[W/2+b[0],H/2+b[1]]},dentro=()=>L.every(d=>angoli(d,20).every(p=>{const v=vede(...p);return v[0]>40&&v[1]>40&&v[0]<W-40&&v[1]<H-40}));while(!dentro()&&q<90000)q*=1.06;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#7a5a44');g.addColorStop(1,'#3b2a20');x.fillStyle=g;x.fillRect(0,0,W,H);const I=x.getImageData(0,0,W,H),O=I.data;
+  for(const d of L){const s=tutti[d.id].contentDocument.getElementById('gioco'),S=s.getContext('2d').getImageData(0,0,s.width,s.height).data,k=s.width/d.w,A=[[0,0],[d.w,0],[d.w,d.h],[0,d.h]],h=omografia(A.map(p=>vede(...mondo(d,...p))),A),e=angoli(d,15).map(p=>vede(...p)),x0=Math.floor(Math.min(...e.map(p=>p[0]))),x1=Math.ceil(Math.max(...e.map(p=>p[0]))),y0=Math.floor(Math.min(...e.map(p=>p[1]))),y1=Math.ceil(Math.max(...e.map(p=>p[1])));
+    for(let y=y0;y<=y1;y++)for(let X=x0;X<=x1;X++){let r=0,gg=0,b=0,n=0;for(const[i,j]of[[.25,.25],[.75,.25],[.25,.75],[.75,.75]]){const[u,v]=proietta(h,X+i,y+j);if(u<-15||v<-15||u>d.w+15||v>d.h+15)continue;n++;if(u<0||v<0||u>=d.w||v>=d.h){r+=12;gg+=12;b+=12;continue}const o=((v*k|0)*s.width+(u*k|0))*4;r+=S[o];gg+=S[o+1];b+=S[o+2]}if(n>1){const o=(y*W+X)*4;O[o]=r/n;O[o+1]=gg/n;O[o+2]=b/n}}}
+  for(let i=0;i<O.length;i+=4){const r=(Math.random()-.5)*16;O[i]+=r;O[i+1]+=r;O[i+2]+=r}x.putImageData(I,0,0);return c}
+async function foto(){if(occupato)return;if(n<3){avviso('Per la foto servono almeno 3 telefoni: chi fotografa resta fuori.');return}blocca(true);if(!await daCapo())return blocca(false);blocca(true);D.forEach(d=>d.mosso=null);const F=fr(),chi=D[n-1],G=F[n-1];await aspetta(500);avviso(`Fotografa ${NOMI[chi.id]}…`);G.AZ.fotografo();
+  for(let i=0;i<40&&!F.every(a=>a.R.foto);i++)await aspetta(100);await aspetta(600);const c=scatta(chi),v=$('ff');v.hidden=false;v.getContext('2d').drawImage(c,0,0,800,600);await G.esamina(c,c.width,c.height);for(let i=0;i<40&&F[0].R.foto&&!F[0].R.foto.err;i++)await aspetta(100);const err=F[0].R.foto?.err;if(err)F[0].room.nofoto();await aspetta(500);
+  if(!err){const P=[...D].filter(d=>d!==chi).sort((a,b)=>passaggio(a,chi).m-passaggio(b,chi).m);for(const d of P.slice(0,2)){if(F[0].R.lay[G.me])break;avviso(`Ora si striscia da ${NOMI[d.id]} a ${NOMI[chi.id]}…`);await striscia(d,chi);await aspetta(1100)}}
+  blocca(false);const C=confronto();avviso(err?'La foto non basta: '+err:`Foto e una strisciata: ${C.filter(x=>x.vis&&!x.girato).length} telefoni su ${n} al posto giusto, scarto massimo ${Math.max(...C.map(x=>x.cm||0)).toFixed(1).replace('.',',')} cm.`);return C}
+
 /* --- confronto: posizione vera contro quella calcolata dal gioco, partendo dal master --- */
 function confronto(){const F=fr(),R=F[0]?.R,lay=R?.lay,M=lay?.[F[0]?.me];return D.map((d,i)=>{const id=F[i]?.me,l=M&&lay[id],col=R?.players.find(p=>p.id===id)?.color||'#999',o={i,nome:NOMI[i],col};if(!l)return o;
   const ce=(d,l)=>{const r=rect({id:0,w:d.w,h:d.h,s:1,...l});return[r.x+r.w/2,r.y+r.h/2]},c=ce(d,l),m=ce(D[0],M),da=D[0].a-M.r*90,v=giro(c[0]-m[0],c[1]-m[1],da);o.vis={...d,cx:D[0].cx+v[0],cy:D[0].cy+v[1],a:l.r*90+da};
@@ -120,9 +134,9 @@ function pannello(){const C=confronto(),x=$('k').getContext('2d'),B=[...D,...C.f
   x.lineWidth=4;for(const c of C)if(c.vis){P(c.vis);x.setLineDash([10,7]);x.strokeStyle=!c.mosso&&!c.girato&&(c.ok||c.motivo)?c.col:'#ff4b3e';x.stroke();x.setLineDash([]);const q=testa(c.vis);x.beginPath();x.arc(q[0],q[1],9,0,7);x.lineWidth=3;x.stroke();x.lineWidth=4}
   const cm=v=>v.toFixed(1).replace('.',',')+' cm',h=C.map(c=>`<li><b style="color:${c.col}">${c.nome}</b>: ${!c.vis?'da collegare':c.i===0?'master':c.mosso?'mosso dopo la calibrazione, striscia di nuovo':c.girato?'✗ verso sbagliato':c.ok?`✓ giusto (scarto ${cm(c.cm)})`:`${c.motivo?'≈':'✗'} verso giusto, scarto ${cm(c.cm)}${c.motivo?`: ${c.motivo}`:''}`}</li>`).join('');if($('l').innerHTML!==h&&h!==pannello.u){$('l').innerHTML=h;pannello.u=h}}
 
-$('sp').onclick=()=>modo(!sposta);$('rif').onclick=daCapo;$('auto').onclick=auto;
+$('sp').onclick=()=>modo(!sposta);$('rif').onclick=daCapo;$('auto').onclick=auto;$('foto').onclick=foto;
 barra();posa();inquadra();addEventListener('resize',inquadra);setInterval(pannello,400);
 // per le prove da console
-Object.assign(window,{D,posa,inquadra,confronto,auto,striscia,urta});
+Object.assign(window,{D,posa,inquadra,confronto,auto,striscia,urta,foto,scatta});
 window.disponi=()=>{const F=fr(),l={};D.forEach(d=>{const r=((Math.round(d.a/90)%4)+4)%4,o=r%2;l[F[d.id].me]={x:d.cx-(o?d.h:d.w)/2,y:d.cy-(o?d.w:d.h)/2,r,s:1}});F[0].room.setLay(l)};
 </script></body></html>

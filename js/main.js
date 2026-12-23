@@ -9,6 +9,7 @@ import { HostNet, GuestNet } from './net.js';
 import { qrSvg } from './qr.js';
 import * as GH from './github.js';
 import * as F from './auguri.js';
+import * as Foto from './foto.js';
 
 const Q = new URLSearchParams(location.search), LOCAL = Q.get('net') === 'local', SLOT = Q.get('slot') || '';
 const $ = s => document.querySelector(s), esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,14 +87,14 @@ function eventi(t) {
 }
 function scie(t) { const vivi = Object.values(tocchi).filter(s => Array.isArray(s) && !s.tasto); cs.setTransform(dpr, 0, 0, dpr, 0, 0); Scia.disegna(cs, innerWidth, innerHeight, unibili() ? vivi : [], R?.geo.some(d => d.id === me) ? dev : null, t); }
 // momenti in cui una strisciata unisce i telefoni: calibrazione e attesa della mezzanotte
-const unibili = () => R?.ph === 'calib' || (R?.ph === 'mezzanotte' && now() < R.mt - F.CHIUSO);
+const unibili = () => (R?.ph === 'calib' && !R.foto) || (R?.ph === 'mezzanotte' && now() < R.mt - F.CHIUSO);
 let contoT = -1, hudT = '', panT = '';
 function frame() {
   requestAnimationFrame(frame); try { disegna(); } catch (e) { if (frame.e !== e.message) { frame.e = e.message; console.error(e); } }
 }
 function disegna() {
   const tn = now(), t = tn - (R?.delay || 0), ts = t / 1000 % 100000; if (!W) return; scie(tn);
-  c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(bg, 0, 0); shake *= .88; const sx = shake > .03 ? (Math.random() - .5) * 26 * shake * dpr : 0, sy = shake > .03 ? (Math.random() - .5) * 26 * shake * dpr : 0;
+  c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.drawImage(bg, 0, 0); if (R?.ph === 'calib' && R.foto) { hud.hidden = true; pan.innerHTML = panT = ''; c.setTransform(dpr, 0, 0, dpr, 0, 0); if (R.foto.chi !== me) Foto.simbolo(c, R.foto.n[me] ?? 0, innerWidth, innerHeight); return; } shake *= .88; const sx = shake > .03 ? (Math.random() - .5) * 26 * shake * dpr : 0, sy = shake > .03 ? (Math.random() - .5) * 26 * shake * dpr : 0;
   applyWorld(c, dev, dpr); if (sx || sy) { const m = c.getTransform(); m.e += sx; m.f += sy; c.setTransform(m); }
   const mod = inGioco(), v = mod ? vistaAl(t) : null, E = ambiente(t, v); L.E = E;
   if (R?.ph === 'mezzanotte') return mezzanotte(E, t);
@@ -171,9 +172,12 @@ const SCHEDE = {
     <button data-a="calib">Ci siamo tutti: unite i telefoni</button>${R.ripresa && Object.keys(R.lay).length ? '<button class="sec" data-a="proposta">Telefoni già a posto: si gioca</button>' : ''}<button class="sec" data-a="link">Condividi il link</button></section>`
     : `<section class="schermo"><div class="carta"><h2>Sei a tavola, ${esc(P[me]?.name)}!</h2><p>Quando ci siete tutti, il master vi farà appoggiare i telefoni uno accanto all’altro.</p>${gente(R.players)}</div><div class="carta"><h3>Due cose da fare ora</h3><p>Blocca la rotazione dello schermo e alza il volume.</p>${document.documentElement.requestFullscreen ? '<button data-a="pieno">Vai a schermo intero</button>' : '<p class="sotto">Su iPhone, per lo schermo intero: Condividi, poi “Aggiungi alla schermata Home”.</p>'}</div></section>`,
   calib() {
-    const ok = !!R.lay[me], i = R.players.findIndex(p => p.id === me) + 1, no = R.players.filter(p => p.on && !R.lay[p.id]).length;
-    return `<section class="schermo calib"><div class="carta"><div class="num" style="color:${P[me]?.color}">${ok ? '✓' : i}</div><h3>${ok ? 'Collegato' : 'Da collegare'}</h3>${R.err ? `<p class="err">${esc(R.err)}</p>` : `<p>${ok ? (no ? 'Ora striscia il dito da qui a un telefono non ancora collegato.' : 'Le frecce indicano i telefoni giusti? Allora ci siamo.') : 'Metti il telefono vicino a uno con la spunta. Striscia il dito da quello a questo, senza fermarti.'}</p>`}
+    if (R.foto?.chi === me) return `<section class="schermo"><div class="carta" style="text-align:center"><h2 style="padding:0">Fotografa il tavolo</h2>${R.foto.err ? `<p class="err">${esc(R.foto.err)}</p><canvas id="provino" width="${provino?.width || 1}" height="${provino?.height || 1}" style="width:100%;border-radius:12px"></canvas>` : '<p>Alzati in piedi e inquadra dall’alto tutti gli altri telefoni, col loro simbolo intero. Evita i riflessi delle luci.</p>'}<button data-a="scatta" ${cerco ? 'disabled' : ''}>${cerco ? 'Cerco i telefoni…' : R.foto.err ? 'Rifai la foto' : 'Apri la fotocamera'}</button><button class="sec" data-a="nofoto">Annulla</button><p class="sotto" style="font-size:14px">La foto resta su questo telefono: al master arrivano solo le posizioni.</p></div></section>`;
+    if (R.foto) return `<section class="schermo basso" style="padding-bottom:14px;align-items:center;pointer-events:none"><p style="color:#333;font-size:14px;text-align:center">${esc(P[R.foto.chi]?.name)} fa la foto: non toccate i telefoni</p>${room ? '<button class="sec pic" data-a="nofoto" style="pointer-events:auto">Annulla</button>' : ''}</section>`;
+    const ok = !!R.lay[me], tanti = R.players.filter(p => p.on).length > 2, i = R.players.findIndex(p => p.id === me) + 1, no = R.players.filter(p => p.on && !R.lay[p.id]).length;
+    return `<section class="schermo calib"><div class="carta"><div class="num" style="color:${P[me]?.color}">${ok ? '✓' : i}</div><h3>${ok ? 'Collegato' : 'Da collegare'}</h3>${R.err ? `<p class="err">${esc(R.err)}</p>` : `${R.nota ? `<p style="color:var(--oro);font-weight:700">${esc(R.nota)}</p>` : ''}<p>${ok ? (no ? 'Ora striscia il dito da qui a un telefono non ancora collegato.' : 'Le frecce indicano i telefoni giusti? Allora ci siamo.') : 'Metti il telefono vicino a uno con la spunta. Striscia il dito da quello a questo, senza fermarti.'}</p>`}
     ${!ok || no ? '<p class="sotto" style="font-size:14px">La scia bianca è il tuo tocco, quella accesa il risultato: devono coincidere. Non va? Tenete premuto un dito su ciascuno dei due telefoni, uno di fronte all’altro vicino al bordo comune, poi alzateli insieme.</p>' : ''}
+    ${tanti ? (room ? (no && !R.nota ? '<p class="sotto" style="font-size:14px">Più svelto: un ospite tocca “Calibra con una foto” e fotografa gli altri.</p>' : '') : `<button class="${ok && !no ? 'sec ' : ''}pic" data-a="fotografo">${R.nota ? 'Rifai la foto' : 'Calibra con una foto'}</button>`) : ''}
     ${ok && !room ? '<button class="sec pic" data-a="gira">È al contrario: giralo</button>' : ''}
     ${room ? `<div class="riga" style="justify-content:center"><button class="pic" data-a="proposta">${no ? `Mancano ${no}` : 'Tutto a posto'}</button><button class="sec pic" data-a="mappa">Sistema a mano</button></div>` : ''}</div></section>`;
   },
@@ -189,7 +193,7 @@ const SCHEDE = {
   finale: () => `<section class="schermo"><h1 style="font-size:50px;text-align:center">Classifica finale</h1><div class="carta">${classifica(serata(), p => `<span class="v">${p.pts}</span><span class="g">${p.win ? p.win + (p.win === 1 ? ' vinta' : ' vinte') : ''}</span>`)}</div>${room ? '<button data-a="salva">Salva i punteggi su GitHub</button><button class="sec" data-a="proposta">Giochiamo ancora</button>' : ''}</section>`,
 };
 let uiT = '', uiK = ''; function disegnaUI() {
-  const k = R && vista === 'tavolo' ? R.ph : vista, h = (SCHEDE[k] || (() => ''))(); $('#menu').hidden = !room || k === 'casa'; if (h === uiT) return; const s = ui.firstElementChild, y = s && uiK === k ? s.scrollTop : 0; uiT = h; uiK = k; ui.innerHTML = h; if (y) ui.firstElementChild.scrollTop = y; if (k === 'casa') faccia();
+  const k = R && vista === 'tavolo' ? R.ph : vista, h = (SCHEDE[k] || (() => ''))(); $('#menu').hidden = !room || k === 'casa'; if (h === uiT) return; const s = ui.firstElementChild, y = s && uiK === k ? s.scrollTop : 0; uiT = h; uiK = k; ui.innerHTML = h; if (y) ui.firstElementChild.scrollTop = y; if (k === 'casa') faccia(); if (provino) $('#provino')?.getContext('2d').drawImage(provino, 0, 0);
 }
 setInterval(() => { if (R?.ph === 'mezzanotte') disegnaUI(); }, 1000);
 function faccia() { const a = $('#av'); if (!a) return; const x = a.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, 150, 170); A.imp(x, 72, 112, 50, io); }
@@ -197,6 +201,21 @@ let avT; function avviso(s) { const a = $('#avviso'); a.textContent = s; a.class
 let lock; async function veglia() { try { if (!lock || lock.released) lock = await navigator.wakeLock?.request('screen'); } catch { } }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (R) veglia(); if (net && !room) { lastPong = Date.now() - 6000; ping(); } } });
 addEventListener('beforeunload', e => { if (room && !LOCAL) e.preventDefault(); });
+
+/* ---------- calibrazione con una foto ---------- */
+let provino = null, cerco = false, spedita = null; // spedita = esito della foto, ripetuto finché il master non risponde (la fotocamera può interrompere il collegamento)
+const fotocamera = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/*', hidden: true }); fotocamera.setAttribute('capture', 'environment'); document.body.append(fotocamera); // fuori dalle schede: non deve sparire mentre la fotocamera è aperta
+fotocamera.onchange = async () => { const f = fotocamera.files[0]; fotocamera.value = ''; if (!f) return; const u = URL.createObjectURL(f), i = new Image(); try { i.src = u; await i.decode(); await esamina(i, i.naturalWidth, i.naturalHeight); } catch (e) { console.error(e); avviso('Non riesco ad aprire questa foto: riprova'); } finally { URL.revokeObjectURL(u); cerco = false; disegnaUI(); } };
+async function esamina(img, w, h) {
+  if (R?.foto?.chi !== me) return; cerco = true; disegnaUI(); await new Promise(r => setTimeout(r, 80)); const noti = R.players.filter(p => p.on && p.id !== me).map(p => R.foto.n[p.id]), q = {}, k = R.foto.k, prova = lato => {
+    const s = Math.min(1, lato / Math.max(w, h)), x = document.createElement('canvas'); x.width = Math.round(w * s); x.height = Math.round(h * s); const y = x.getContext('2d', { willReadFrequently: true }); y.imageSmoothingQuality = 'high'; y.drawImage(img, 0, 0, x.width, x.height);
+    const T = Foto.trova(y.getImageData(0, 0, x.width, x.height).data, x.width, x.height, noti.filter(n => !q[n])); for (const n in T) q[n] = T[n].map(p => [p[0] / s, p[1] / s]); return x; };
+  const x = prova(1600); if (noti.some(n => !q[n]) && Math.max(w, h) > 2000) { await new Promise(r => setTimeout(r, 20)); prova(2600); }
+  provino = document.createElement('canvas'); const s = 480 / Math.max(w, h); provino.width = Math.round(w * s); provino.height = Math.round(h * s); const y = provino.getContext('2d'); y.drawImage(x, 0, 0, provino.width, provino.height); y.strokeStyle = '#3dff5a'; y.lineWidth = 4; for (const n in q) { y.beginPath(); q[n].forEach(p => y.lineTo(p[0] * s, p[1] * s)); y.closePath(); y.stroke(); }
+  cerco = false; spedita = { k, m: { t: 'foto', q } }; rispedisci(); disegnaUI();
+}
+function rispedisci() { if (!spedita) return; if (R?.foto?.chi !== me || R.foto.k !== spedita.k) { spedita = null; return; } manda(spedita.m); }
+setInterval(rispedisci, 1500);
 
 function leggiNome() { const n = $('#nome')?.value.trim(); if (!n) { avviso('Scrivi prima il tuo nome'); $('#nome')?.focus(); return false; } io.name = n; mem.set('io', io); errCasa = ''; return true; }
 const AZ = {
@@ -206,6 +225,7 @@ const AZ = {
   async pieno() { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('portrait'); } catch { } },
   calib() { chiudi(); if (document.documentElement.requestFullscreen && matchMedia('(pointer:coarse)').matches) AZ.pieno(); room.aCalib(); }, proposta() { chiudi(); room.aProposta(); }, kick: v => { room.kick(v); if (!modale.hidden) menu(); },
   async link() { try { if (navigator.share) await navigator.share({ title: 'Il Grugno', url: link() }); else { await navigator.clipboard.writeText(link()); avviso('Link copiato'); } } catch { } },
+  fotografo() { provino = null; spedita = null; manda({ t: 'fotografo' }); }, nofoto: () => manda({ t: 'nofoto' }), scatta: () => fotocamera.click(),
   gira: () => manda({ t: 'gira' }), proponi: v => manda({ t: 'proponi', g: v }), vota: v => manda({ t: 'vota', g: v }), pronto: () => manda({ t: 'pronto' }), mappa: () => editor(), chiudi: () => chiudi(), menu: () => menu(), salva: () => github(), finale() { chiudi(); room.finale(); },
   salta() { chiudi(); const p = R.ph; if (p === 'proposta') room.aVoto(); else if (p === 'voto') room.conta(); else if (p === 'intro') room.gioca(); else if (p === 'gioco') room.risultati(); },
   prova() { chiudi(); room.mezzanotte(Date.now() + 30000, true); }, invito() { modale.innerHTML = `<div class="carta" style="text-align:center"><h2>Aggiungi qualcuno</h2><div class="qr">${qrSvg(link())}</div><div class="codice">${codice}</div><p>Appena entra, collega il suo telefono con “Sistema i telefoni”.</p><button data-a="menu">Indietro</button></div>`; },
@@ -253,7 +273,7 @@ function editor() {
 /* ---------- avvio ---------- */
 Object.assign(S.opt, mem.get('audio', {})); fit(); disegnaUI(); setInterval(() => room?.tick(), 16); document.fonts?.ready.then(() => { bgKey = ''; mondo(); }); frame();
 { const t = mem.get('tavolo'); if (!LOCAL && codice && t?.code === codice && Date.now() - t.t < 12 * 3600e3 && io.name) entra(); }
-if (LOCAL || Q.get('debug')) window.app = { me, get unibili() { return unibili(); }, disegna, mod: () => inGioco(), get R() { return R; }, get room() { return room; }, get net() { return net; }, get E() { return L.E; }, get W() { return W; }, get snaps() { return snaps; }, manda, now, AZ };
+if (LOCAL || Q.get('debug')) window.app = { me, get unibili() { return unibili(); }, esamina, disegna, mod: () => inGioco(), get R() { return R; }, get room() { return room; }, get net() { return net; }, get E() { return L.E; }, get W() { return W; }, get snaps() { return snaps; }, manda, now, AZ };
 if (LOCAL) { // solo per il simulatore
   io.name = Q.get('nome') || 'Prova'; io.color = A.COL[+SLOT % 10]; io.av = +SLOT % 8; codice ||= 'SIMU'; if (Q.get('host')) { mem.del('stanza'); ospita(); } else setTimeout(entra, 400);
 }

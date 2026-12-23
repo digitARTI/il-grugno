@@ -23,6 +23,7 @@ Questa repo è già online con GitHub Pages: ogni push su `main` aggiorna il gio
 2. Tu apri la pagina e scegli **Apparecchia un nuovo tavolo**: il tuo telefono è il master. Tienilo in carica e con la pagina aperta.
 3. Gli altri inquadrano il QR. Da fare subito su ogni telefono: **bloccare la rotazione**, alzare il volume, schermo intero (su iPhone: *Condividi → Aggiungi alla schermata Home*, poi si entra col codice di 4 lettere).
 4. **Ci siamo tutti: unite i telefoni.** Mettete giù i telefoni vicini. Partendo dal master, strisciate il dito da un telefono collegato (✓) a quello accanto, senza fermarvi. Va bene qualsiasi disposizione: in fila, su due file di fronte, a croce con i telefoni ai lati girati di traverso. Il verso si ricava dalla direzione del dito, quindi strisciate dritto e per almeno un paio di centimetri su ogni telefono.
+   - **Con una foto (da 3 telefoni in su, più svelto):** un ospite tocca **Calibra con una foto**. Gli altri schermi mostrano ciascuno un simbolo diverso; lui li fotografa dall'alto, tutti interi e senza riflessi. Il gioco ricava posizione, verso, distanza e grandezza vera di ogni telefono. Chi ha scattato riappoggia il suo e si aggiunge con una strisciata. Se un simbolo non si legge il gioco lo dice: quel telefono si unisce strisciando, oppure si rifà la foto.
    - Se un telefono finirebbe sopra un altro, la posizione viene rifiutata con un avviso: rifate la strisciata.
    - Non prende? Un dito su ciascuno dei due telefoni, uno di fronte all'altro vicino al bordo comune, premuti insieme per mezzo secondo.
    - Ancora niente? **Sistema a mano** sul master: trascini i rettangoli come sono sul tavolo.
@@ -62,6 +63,7 @@ Il token non viene mai mandato agli altri telefoni. Se scegli di ricordarlo rest
 
 ## Come funziona
 
+- La foto della calibrazione viene letta dal telefono che la scatta e non lascia quel telefono: al master arrivano solo gli angoli dei simboli.
 - I telefoni si trovano tramite due broker MQTT pubblici (EMQX e HiveMQ), poi parlano direttamente con il master via WebRTC. Se il collegamento diretto non riesce, i broker fanno da ponte. Ci passano nomi, codice e dati di gioco: **usate soprannomi**.
 - Il master tiene turni, voti e fa da arbitro per la fisica, così tutti vedono la stessa palla. Disegno, suoni ed effetti li fa ogni telefono per conto suo, con gli orologi sincronizzati.
 - I muri a strisce sono il contorno dei soli telefoni calibrati e presenti: dove ne affianchi uno il muro si apre, dove lo togli si richiude. Se sposti un telefono, rifai la strisciata (menu ☰ → *Sistema i telefoni*): il browser non può accorgersi dello spostamento.
@@ -70,5 +72,5 @@ Il token non viene mai mandato agli altri telefoni. Se scegli di ricordarlo rest
 ## Personalizzare e provare
 
 - Domande e battute: `js/testi.js` (nelle domande la prima risposta è quella giusta).
-- Simulatore con più telefoni finti: `python -m http.server 8123`, poi `http://localhost:8123/simulatore.html?n=4`. In calibrazione si striscia anche col mouse: tasto premuto da un telefono all'altro. **Sposta i telefoni** li fa trascinare e girare a piacere (la disposizione resta salvata nel browser); **Strisciate automatiche** calibra da solo; il riquadro **Vero e rilevato** confronta la posizione reale con quella calcolata. Il gioco considera i telefoni dritti e quasi a contatto: se sono storti o staccati, uno scarto è normale.
-- Test: `node test/giochi.test.mjs`, `node test/muri.test.mjs`, `node test/strisciate.test.mjs`, `node test/disturbi.test.mjs`, `node test/quattro.test.mjs`, `node test/legami.test.mjs`, `node test/stanza.test.mjs`, `node test/github.test.mjs`.
+- Simulatore con più telefoni finti: `python -m http.server 8123`, poi `http://localhost:8123/simulatore.html?n=4`. In calibrazione si striscia anche col mouse: tasto premuto da un telefono all'altro. **Sposta i telefoni** li fa trascinare e girare a piacere (la disposizione resta salvata nel browser); **Strisciate automatiche** calibra da solo; **Calibra con una foto** crea una foto finta e storta del tavolo e la usa; il riquadro **Vero e rilevato** confronta la posizione reale con quella calcolata. Il gioco considera i telefoni dritti e quasi a contatto: se sono storti o staccati, uno scarto è normale.
+- Test: `node test/giochi.test.mjs`, `node test/muri.test.mjs`, `node test/strisciate.test.mjs`, `node test/disturbi.test.mjs`, `node test/quattro.test.mjs`, `node test/legami.test.mjs`, `node test/stanza.test.mjs`, `node test/github.test.mjs`, `node test/foto.test.mjs`.

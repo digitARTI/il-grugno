@@ -1,6 +1,7 @@
 // Il master: tiene il tavolo, i turni di scelta e voto, fa da arbitro nei giochi. Il resto lo fanno i telefoni.
 import { makeWorld, matchStrokes, attach, autoLayout, adatta, rect, previsione, disponi, riscrivi, sopra, oltre, hyp } from './world.js';
 import { COL } from './art.js';
+import { tavolo } from './foto.js';
 import { ANTICIPO, CHIUSO } from './auguri.js';
 import { G as GAMES } from './giochi-testa.js';
 import { VOCI } from './testi.js';
@@ -11,8 +12,8 @@ export class Room {
   constructor({ code, me, net, local, say, saved, onFinish, onSave }) {
     Object.assign(this, { me, net, local, sayFn: say, onFinish, onSave });
     this.R = { code, host: me, ph: 'lobby', players: [], lay: {}, geo: [], prop: {}, vote: {}, opt: [], res: [], hist: [], gi: 0, seq: 0, mezz: true, delay: 100, id: dataLocale() + '-' + code };
-    this.usate = []; this.legami = []; this.str = []; this.ev = 0; this.seen = {};
-    if (saved) { Object.assign(this.R, saved.R, { ph: 'lobby', ripresa: true, geo: [], res: [] }); this.R.seq += 1000; /* oltre qualunque aggiornamento già visto dai telefoni */ this.usate = saved.usate || []; this.legami = (saved.legami || []).filter(k => k.va); this.R.players.forEach(p => p.on = p.id === me); }
+    this.usate = []; this.legami = []; this.fissi = []; this.str = []; this.ev = 0; this.seen = {};
+    if (saved) { Object.assign(this.R, saved.R, { ph: 'lobby', ripresa: true, geo: [], res: [], foto: null }); this.fissi = saved.fissi || []; this.R.seq += 1000; /* oltre qualunque aggiornamento già visto dai telefoni */ this.usate = saved.usate || []; this.legami = (saved.legami || []).filter(k => k.va); this.R.players.forEach(p => p.on = p.id === me); }
   }
   p(id) { return this.R.players.find(p => p.id === id); }
   // Muri = contorno dei soli telefoni presenti e calibrati. Si ricalcola a ogni cambiamento, tranne a partita in corso.
@@ -25,9 +26,9 @@ export class Room {
   others() { return this.on.map(p => p.id).filter(i => i !== this.me); }
   cast(m, fast) { this.net.cast(this.others(), m, fast); this.local(m); }
   push() { const R = this.R; R.seq++; const rel = this.net.relays(this.others()).length; R.delay = rel ? 420 : 100; this.slow = !!rel; this.cast({ t: 'R', R }); }
-  save() { this.onSave({ R: this.R, usate: this.usate, legami: this.legami }); }
+  save() { this.onSave({ R: this.R, usate: this.usate, legami: this.legami, fissi: this.fissi }); }
   say(k, ...a) { const n = a.map(x => this.p(x)?.name ?? x); this.sayFn(VOCI[k](...n)); }
-  phase(ph, sec) { const R = this.R; R.ph = ph; R.T = this.now(); R.t1 = sec ? R.T + sec * 1000 : 0; R.err = ''; this.push(); this.save(); }
+  phase(ph, sec) { const R = this.R; R.ph = ph; R.T = this.now(); R.t1 = sec ? R.T + sec * 1000 : 0; R.err = ''; R.nota = ''; R.foto = null; this.push(); this.save(); }
   devs(ids) { return ids.map(i => { const p = this.p(i), l = this.R.lay[i]; return { id: i, w: p.w, h: p.h, ins: p.ins, ang: p.ang || 0, s: 1, r: 0, ...l }; }); }
 
   recv(id, m) {
@@ -38,27 +39,41 @@ export class Room {
       const isNew = !p; if (isNew) { if (R.players.length >= MAXP) { this.net.send(id, { t: 'pieno' }); return; } p = { id, pts: 0, win: 0 }; R.players.push(p); }
       let col = COL.includes(d.color) ? d.color : COL[0]; if (R.players.some(q => q !== p && q.color === col)) col = COL.find(c => !R.players.some(q => q !== p && q.color === c)) || col;
       Object.assign(p, { name, color: col, av: num(d.av, 0, 7, 0), on: true }); this.schermo(p, { w: num(d.w, 200, 3000, 390), h: num(d.h, 200, 3000, 780), ins: { t: num(d.ins?.t, 0, 140, 0), b: num(d.ins?.b, 0, 140, 0) }, ang: num(d.ang, 0, 3, 0) });
-      if (isNew && R.ph === 'lobby') this.say('benvenuto', name); this.bordi(); this.push(); this.save(); return;
+      if (R.foto) this.numeri(); if (isNew && R.ph === 'lobby') this.say('benvenuto', name); this.bordi(); this.push(); this.save(); return;
     }
     if (!p) return; if (m.t === 'rifammi') { this.net.send(id, { t: 'R', R }); return; } if (!p.on) { p.on = true; this.bordi(); this.push(); }
     if (m.t === 'dims') { if ([m.w, m.h].every(v => Number.isFinite(v) && v >= 200 && v < 3000)) { this.schermo(p, { w: m.w, h: m.h, ins: { t: +m.ins?.t || 0, b: +m.ins?.b || 0 }, ang: (m.ang | 0) & 3 }); this.bordi(); this.push(); this.save(); } }
     else if (m.t === 'in') { if (R.ph === 'gioco' && this.S && !this.wait && R.geo.some(d => d.id === id) && m.m && typeof m.m === 'object') this.mod.input(this.S, id, m.m, this.Gx); }
     else if (m.t === 'gesto' && this.unibile) this.gesto(id, m.g);
+    else if (m.t === 'fotografo') this.fotografo(id); else if (m.t === 'nofoto') { if (R.foto && (R.foto.chi === id || id === this.me)) this.nofoto(); } else if (m.t === 'foto') this.foto(id, m);
     else if (m.t === 'gira' && R.ph === 'calib' && R.lay[id] && id !== this.me) this.gira(id);
     else if (m.t === 'proponi' && R.ph === 'proposta' && GAMES[m.g]?.nome) { R.prop[id] = m.g; this.push(); if (this.on.every(q => R.prop[q.id])) this.aVoto(); }
     else if (m.t === 'vota' && R.ph === 'voto' && R.opt.includes(m.g) && !this.mio(id, m.g)) { R.vote[id] = m.g; this.push(); if (this.on.every(q => R.vote[q.id])) this.conta(); }
     else if (m.t === 'pronto' && R.ph === 'intro') { if (!R.ok.includes(id)) R.ok.push(id); this.push(); if (this.on.every(q => R.ok.includes(q.id))) this.gioca(); }
   }
   mio(id, g) { const R = this.R; return R.prop[id] === g && Object.entries(R.prop).filter(([, x]) => x === g).length === 1; }
-  kick(id) { const R = this.R; if (id === this.me) return; R.players = R.players.filter(p => p.id !== id); delete R.lay[id]; this.legami = this.legami.filter(k => k.a !== id && k.b !== id); delete R.prop[id]; delete R.vote[id]; this.net.send(id, { t: 'fuori' }); this.bordi(); this.push(); this.save(); }
+  kick(id) { const R = this.R; if (id === this.me) return; R.players = R.players.filter(p => p.id !== id); delete R.lay[id]; this.legami = this.legami.filter(k => k.a !== id && k.b !== id); this.fissi = this.fissi.filter(i => i !== id); if (R.foto?.chi === id) R.foto = null; delete R.prop[id]; delete R.vote[id]; this.net.send(id, { t: 'fuori' }); this.bordi(); this.push(); this.save(); }
 
   /* --- calibrazione --- */
   // si possono unire telefoni in calibrazione e anche durante l'attesa della mezzanotte
-  get unibile() { return this.R.ph === 'calib' || (this.R.ph === 'mezzanotte' && this.now() < this.R.mt - CHIUSO); }
+  get unibile() { return (this.R.ph === 'calib' && !this.R.foto) || (this.R.ph === 'mezzanotte' && this.now() < this.R.mt - CHIUSO); }
   rifai() { if (this.R.ph === 'calib') return this.calib(); this.R.geo = this.devs(this.on.filter(p => this.R.lay[p.id]).map(p => p.id)); }
   calib() {
     const R = this.R; R.lay[this.me] ??= { x: 0, y: 0, r: 0, s: 1 };
     const ids = R.players.filter(p => p.on && R.lay[p.id]).map(p => p.id); R.geo = this.devs(ids); this.start('prova');
+  }
+  /* con una foto: un ospite fotografa gli altri, che intanto mostrano ciascuno il suo simbolo (numero n) */
+  numeri() { const n = this.R.foto.n, u = new Set(Object.values(n)); for (const p of this.R.players) if (n[p.id] === undefined) { let k = 0; while (u.has(k)) k++; n[p.id] = k; u.add(k); } }
+  fotografo(id) { const R = this.R; if (R.ph !== 'calib' || id === this.me || this.on.length < 3 || (R.foto && R.foto.chi !== id)) return; this.str = []; this.forse = null; R.err = ''; R.nota = ''; R.foto = { chi: id, n: {}, T: this.now(), k: 0 }; this.numeri(); this.push(); }
+  nofoto() { this.R.foto = null; this.push(); }
+  foto(id, m) { // m.q = { numero: i 4 spigoli del simbolo nella foto }
+    const R = this.R, f = R.foto; if (!f || f.chi !== id || R.ph !== 'calib' || !m.q || typeof m.q !== 'object') return;
+    const altri = this.on.filter(p => p.id !== id), T = {}, ok = q => Array.isArray(q) && q.length === 4 && q.every(p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)); for (const p of altri) if (ok(m.q[f.n[p.id]])) T[p.id] = m.q[f.n[p.id]];
+    const r = T[this.me] && Object.keys(T).length > 1 ? tavolo(T, Object.fromEntries(altri.map(p => [p.id, { w: p.w, h: p.h }])), this.me) : null, nomi = l => l.map(p => p.name).join(', ');
+    if (!r) { const no = altri.filter(p => !T[p.id]); f.k++; f.T = this.now(); f.err = no.length === altri.length ? 'Non vedo nessun simbolo. Avvicinati un po’ e tieni fermo il telefono.' : no.length ? `Non vedo bene: ${nomi(no)}. Rifalla da un’altra angolazione, senza riflessi.` : 'La foto è troppo storta: rifalla più dall’alto.'; this.push(); return; }
+    R.foto = null; R.lay = r.lay; this.legami = []; this.fissi = Object.keys(r.lay); this.str = []; this.forse = null; const no = altri.filter(p => !r.lay[p.id]), s = r.storti.map(i => this.p(i)).filter(Boolean);
+    R.nota = `Foto riuscita: ${this.fissi.length} telefoni a posto.${s.length ? ` Raddrizzate ${nomi(s)}.` : ''}`; R.err = no.length ? `Nella foto non si vede ${nomi(no)}: strisciate per unirlo, o rifate la foto.` : ''; if (no.length > 1) R.err = R.err.replace('si vede', 'si vedono').replace('unirlo', 'unirli');
+    this.calib(); this.push(); this.save(); for (const i of this.fissi) { const c = rect(this.devs([i])[0]); this.emit({ k: 'bene', b: 'stelle', x: c.x + c.w / 2, y: c.y + c.h / 2 }); } this.say('collega');
   }
   aCalib() { this.str = []; this.forse = null; this.say('calibra'); this.calib(); this.phase('calib'); }
   gesto(id, g) {
@@ -80,8 +95,8 @@ export class Room {
   mappa() { return Object.fromEntries(this.devs(this.on.map(p => p.id)).map(d => [d.id, d])); }
   dubbio() { const f = this.forse; this.forse = null; if (!this.unibile) return; if (f.m) return this.collega(f.m, this.str); this.R.err = 'Non ho capito la strisciata: passa sul bordo in comune, andando dritto.'; this.push(); }
   // telefoni collegati al master senza passare da b
-  senza(b, L) { const s = new Set([this.me]); for (let ch = true; ch;) { ch = false; for (const k of L) if (k.a !== b && k.b !== b && s.has(k.a) !== s.has(k.b)) { s.add(k.a); s.add(k.b); ch = true; } } return s; }
-  sistema() { const E = this.mappa(), l = this.R.lay; for (const i in E) if (!l[i]) delete E[i]; for (const [i, q] of Object.entries(disponi(E, this.legami, this.me))) l[i] = { x: q.x, y: q.y, r: q.r, s: q.s }; }
+  senza(b, L) { const s = new Set([this.me, ...this.fissi.filter(i => i !== b)]); for (let ch = true; ch;) { ch = false; for (const k of L) if (k.a !== b && k.b !== b && s.has(k.a) !== s.has(k.b)) { s.add(k.a); s.add(k.b); ch = true; } } return s; }
+  sistema() { const E = this.mappa(), l = this.R.lay; for (const i in E) if (!l[i]) delete E[i]; for (const [i, q] of Object.entries(disponi(E, this.legami, this.me, this.fissi))) l[i] = { x: q.x, y: q.y, r: q.r, s: q.s }; }
   gira(id) { // il telefono è al contrario: resta dov'è, e chi dipende da lui gli gira attorno
     const d = this.devs([id])[0], N = adatta(d, {}, 2), s = this.senza(id, this.legami), cap = p => [d.w - p[0], d.h - p[1]], no = v => [-v[0], -v[1]];
     this.legami = this.legami.map(k => { if (k.b === id && s.has(k.a)) return { ...k, pb: cap(k.pb), vb: no(k.vb), gira: (k.gira + 2) % 4 }; if (k.a === id && s.has(k.b)) return { ...k, pa: cap(k.pa), va: no(k.va), gira: (k.gira + 2) % 4 }; return k; });
@@ -101,10 +116,11 @@ export class Room {
     // se b era già altrove è stato spostato o collegato male: si tengono solo i telefoni che dipendevano da lui
     const v = D[b], ridetto = lb && n.r === v.r && hyp(n.x - v.x, n.y - v.y) < 150, senza = this.senza(b, altri);
     this.legami = [...(lb && !ridetto ? altri.filter(k => !((k.a === b && senza.has(k.b)) || (k.b === b && senza.has(k.a)))) : altri), { a: m.a, b: m.b, pa: m.pa, pb: m.pb, va: m.va, vb: m.vb, la: m.la, lb: m.lb, gira: m.gira }];
-    R.lay[b] = { x: n.x, y: n.y, r: n.r, s: n.s }; this.sistema(); R.err = ''; this.rifai(); this.push(); this.save(); const c = rect({ ...n, ...R.lay[b] }); this.emit({ k: 'scia', p: previsione(this.mappa(), m, m.tr || {}).map(q => q.map(Math.round)) }); this.emit({ k: 'bene', b: 'stelle', x: c.x + c.w / 2, y: c.y + c.h / 2, all: 1 }); this.say('collega');
+    if (ridetto && this.fissi.includes(b)) Object.assign(n, v); else { this.fissi = this.fissi.filter(i => i !== b); R.lay[b] = { x: n.x, y: n.y, r: n.r, s: n.s }; } R.nota = ''; this.sistema(); // chi è già misurato dalla foto resta dov'è
+    R.err = ''; this.rifai(); this.push(); this.save(); const c = rect({ ...n, ...R.lay[b] }); this.emit({ k: 'scia', p: previsione(this.mappa(), m, m.tr || {}).map(q => q.map(Math.round)) }); this.emit({ k: 'bene', b: 'stelle', x: c.x + c.w / 2, y: c.y + c.h / 2, all: 1 }); this.say('collega');
   }
   // disposizione a mano: restano validi solo i legami tra telefoni non toccati
-  setLay(l) { const u = i => l[i] && this.R.lay[i] && ['x', 'y', 'r', 's'].every(k => Math.abs(l[i][k] - this.R.lay[i][k]) < 1); this.legami = this.legami.filter(k => u(k.a) && u(k.b)); this.R.lay = l; this.calib(); this.push(); this.save(); }
+  setLay(l) { const u = i => l[i] && this.R.lay[i] && ['x', 'y', 'r', 's'].every(k => Math.abs(l[i][k] - this.R.lay[i][k]) < 1); this.legami = this.legami.filter(k => u(k.a) && u(k.b)); this.fissi = this.fissi.filter(u); this.R.nota = ''; this.R.lay = l; this.calib(); this.push(); this.save(); }
   auto(faccia) { const o = this.on.sort((a, b) => (b.id === this.me) - (a.id === this.me)); this.setLay(Object.fromEntries(autoLayout(o.map(p => ({ id: p.id, w: p.w, h: p.h, ins: p.ins, s: this.R.lay[p.id]?.s || 1 })), faccia).map(d => [d.id, { x: d.x, y: d.y, r: d.r, s: d.s }]))); }
   problema() { const no = this.on.filter(p => !this.R.lay[p.id]); if (no.length) return 'Mancano da collegare: ' + no.map(p => p.name).join(', ') + '.'; if (!makeWorld(this.devs(this.on.map(p => p.id))).connected) return 'Gli schermi non formano un unico tavolo: avvicinateli o ricollegateli.'; return ''; }
 
@@ -139,7 +155,7 @@ export class Room {
   serata() { const R = this.R; return { id: R.id, data: R.id.slice(0, 10), aggiornato: new Date().toISOString(), giocatori: R.players.map(p => ({ nome: p.name, punti: p.pts, vittorie: p.win })), partite: R.hist }; }
 
   tick() {
-    const n = this.now(), R = this.R; if (this.forse && n >= this.forse.t) this.dubbio();
+    const n = this.now(), R = this.R; if (this.forse && n >= this.forse.t) this.dubbio(); if (R.foto && n - R.foto.T > 180000) this.nofoto();
     if (n - (this.t5 || 0) > 500) {
       this.t5 = n; this.seen[this.me] = n; let ch = false; for (const p of R.players) if (p.on && n - (this.seen[p.id] || 0) > 9000) { p.on = false; ch = true; } if (ch) { this.bordi(); this.push(); }
       const rel = !!this.net.relays(this.others()).length; if (rel !== !!this.slow) this.push();

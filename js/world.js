@@ -212,11 +212,12 @@ export const fisico = d => { const t = insOf(d, 0), b = insOf(d, 2); if (!t && !
 // Quanta parte (0-1) del telefono più piccolo finisce sopra l'altro.
 export const sopra = (A, B) => { const a = fisico(A), b = fisico(B), ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return ox > 0 && oy > 0 ? ox * oy / Math.min(a.w * a.h, b.w * b.h) : 0; };
 // Dispone tutti i telefoni usando insieme tutte le strisciate. D = {id: telefono}, legami = esiti di matchStrokes, base = chi resta fermo.
+// fissi = telefoni misurati con la foto: la loro posizione è già quella vera e non si tocca.
 // Prima segue i legami a partire dalla base, poi distribuisce gli errori: rispetta le strisciate, chiude le fessure, evita sovrapposizioni.
-export function disponi(D, legami, base) {
-  const P = Object.fromEntries(Object.values(D).map(d => [d.id, { ...d }])), ids = Object.keys(P), L = legami.filter(m => P[m.a] && P[m.b]), visto = new Set(), segui = i => { visto.add(i); const q = [i]; while (q.length) { const a = q.shift(); for (const m of L) { const b = m.a === a ? m.b : m.b === a ? m.a : null; if (b === null || visto.has(b)) continue; const n = attach(P[a], P[b], m); Object.assign(P[b], { x: n.x, y: n.y, r: n.r }); visto.add(b); q.push(b); } } };
-  segui(base); for (const i of ids) if (!visto.has(i)) segui(i);
-  const legati = new Set(L.map(m => m.a + '|' + m.b).concat(L.map(m => m.b + '|' + m.a))), muovi = (a, b, dx, dy, k) => { const fa = a === base ? 0 : b === base ? 1 : .5; P[a].x -= dx * k * fa; P[a].y -= dy * k * fa; P[b].x += dx * k * (1 - fa); P[b].y += dy * k * (1 - fa); };
+export function disponi(D, legami, base, fissi = []) {
+  const P = Object.fromEntries(Object.values(D).map(d => [d.id, { ...d }])), ids = Object.keys(P), L = legami.filter(m => P[m.a] && P[m.b]), fermo = new Set(fissi.filter(i => P[i])), visto = new Set(fermo), segui = (...q) => { q.forEach(i => visto.add(i)); while (q.length) { const a = q.shift(); for (const m of L) { const b = m.a === a ? m.b : m.b === a ? m.a : null; if (b === null || visto.has(b)) continue; const n = attach(P[a], P[b], m); Object.assign(P[b], { x: n.x, y: n.y, r: n.r }); visto.add(b); q.push(b); } } };
+  if (P[base]) fermo.add(base); segui(...(fermo.size ? fermo : [base])); for (const i of ids) if (!visto.has(i)) segui(i);
+  const legati = new Set(L.map(m => m.a + '|' + m.b).concat(L.map(m => m.b + '|' + m.a))), muovi = (a, b, dx, dy, k) => { if (fermo.has(a) && fermo.has(b)) return; const fa = fermo.has(a) ? 0 : fermo.has(b) ? 1 : .5; P[a].x -= dx * k * fa; P[a].y -= dy * k * fa; P[b].x += dx * k * (1 - fa); P[b].y += dy * k * (1 - fa); };
   for (let giro = 0; giro < 220; giro++) {
     for (const m of L) { const n = attach(P[m.a], P[m.b], m); if (n.r !== P[m.b].r) continue; const f = fisico(P[m.a]), e = fisico(n), w = Math.max(e.x - f.x - f.w, f.x - e.x - e.w) > Math.max(e.y - f.y - f.h, f.y - e.y - e.h), dx = n.x - P[m.b].x, dy = n.y - P[m.b].y; muovi(m.a, m.b, dx * (w ? .9 : .3), dy * (w ? .3 : .9), 1); }
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
