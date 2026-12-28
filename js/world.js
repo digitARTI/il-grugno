@@ -164,11 +164,17 @@ function taglio(d, p, v, e) { const n = NB[e], q = v[0] * n[0] + v[1] * n[1], D 
 export function matchStrokes(a, b, devs) {
   const mossa = g => [g.u[0] - g.d[0], g.u[1] - g.d[1]], len = g => hyp(...mossa(g)), la = len(a), lb = len(b);
   if (la < 45 && lb < 45) {
-    if (Math.min(a.u[2], b.u[2]) - Math.max(a.d[2], b.d[2]) < 140) return null;
-    const ea = vicino(devs[a.id], a.u), eb = vicino(devs[b.id], b.u); if (profondo(devs[a.id], a.u)[ea] > 150 || profondo(devs[b.id], b.u)[eb] > 150) return null;
+    const ea = vicino(devs[a.id], a.u), eb = vicino(devs[b.id], b.u), insieme = Math.min(a.u[2], b.u[2]) - Math.max(a.d[2], b.d[2]), bordo = (g, p) => Math.min(...profondo(devs[g.id], p));
+    if (insieme < 140) { const [p, q] = a.u[2] < b.u[2] ? [a, b] : [b, a], t = q.d[2] - p.u[2]; return Math.max(la, lb) >= 16 && t > -200 && t < 600 && bordo(p, p.u) < 70 && bordo(q, q.d) < 70 ? { no: true } : null; } // strisciata troppo corta: meglio dirlo che tacere
+    if (insieme < 400 || bordo(a, a.u) > 70 || bordo(b, b.u) > 70 || Math.abs(a.u[2] - b.u[2]) > 350) return null; // pizzico: fermi insieme per 0,4 s, vicino al bordo, alzati insieme
     return { kind: 'pizzico', a: a.id, b: b.id, ea, eb, pa: a.u, pb: b.u, va: NB[ea], vb: NB[eb].map(v => -v), giri: [[(ea + 2 - eb + 4) % 4, 0]] };
   }
-  const [f, s] = a.d[2] + a.u[2] < b.d[2] + b.u[2] ? [a, b] : [b, a], F = devs[f.id], S = devs[s.id], wait = s.d[2] - f.u[2]; if (wait > 900 || wait < -1500) return null;
+  const [f0, s0] = a.d[2] + a.u[2] < b.d[2] + b.u[2] ? [a, b] : [b, a], r = unVerso(f0, s0, devs); if (r && !r.no) return r;
+  if (s0.u[2] - f0.d[2] < 500) { const q = unVerso(s0, f0, devs); if (q && !q.no && !q.debole) return q; } // orologi sfasati: decide la geometria
+  return r;
+}
+function unVerso(f, s, devs) {
+  const mossa = g => [g.u[0] - g.d[0], g.u[1] - g.d[1]], len = g => hyp(...mossa(g)), F = devs[f.id], S = devs[s.id], wait = s.d[2] - f.u[2]; if (wait > 900 || wait < -1500) return null;
   const dura = g => Math.max(16, g.u[2] - g.d[2]), ferma = g => len(g) < 25; // corta: valida, ma la strisciata vera può ancora correggerla
   const vf = mossa(f), vs = mossa(s), lf = len(f), ls = len(s);
   // un tocco quasi fermo non dice da che parte andava il dito: meglio far ripetere che indovinare il verso

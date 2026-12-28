@@ -83,17 +83,18 @@ export class Room {
     // il dito che sfiora il bordo arriva a pezzetti: si ricuciono in una traccia sola
     const u = this.str.findLast?.(s => s.id === id) ?? [...this.str].reverse().find(s => s.id === id); if (u && g.d[2] - u.u[2] > -20 && g.d[2] - u.u[2] < 160 && hyp(g.d[0] - u.u[0], g.d[1] - u.u[1]) < 120) { g.d = u.d; g.p = [...u.p, ...g.p].filter((_, i, l) => l.length < 17 || i % 2 === 0); this.str = this.str.filter(s => s !== u); this.visti = (this.visti || []).filter(s => s !== u); }
     // si tengono tutti i tocchi recenti: uno involontario non deve cancellare la metà buona di una strisciata
-    const D = this.mappa(); this.str = this.str.filter(s => n - s.u[2] < 6000).slice(-15); let best = null, no = false;
+    const D = this.mappa(); this.str = this.str.filter(s => n - s.u[2] < 6000).slice(-15); let best = null, no = false; const forti = [];
     // se tra i due il dito ha attraversato un altro telefono, non sono confinanti
     const inMezzo = (s, g) => { const [p, q] = s.d[2] < g.d[2] ? [s, g] : [g, s]; return (this.visti || []).some(k => k.id !== s.id && k.id !== id && k.d[2] > p.u[2] - 60 && k.u[2] < q.d[2] + 60 && hyp(k.u[0] - k.d[0], k.u[1] - k.d[1]) >= 25); };
-    for (const s of this.str) { if (s.id === id || !D[s.id] || inMezzo(s, g)) continue; const m = matchStrokes(s, g, D); if (!m) continue; if (m.no) { no = true; continue; } m.voto = Math.abs(m.wait || 0) + (m.kind === 'pizzico' ? 500 : 0) + (m.debole ? 1000 : 0); m.tr = { [s.id]: s.p, [id]: g.p }; m.t0 = Math.min(s.u[2], g.u[2]) - 60; m.t1 = Math.max(s.d[2], g.d[2]) + 60; if (!best || m.voto < best.voto) best = m; }
+    for (const s of this.str) { if (s.id === id || !D[s.id] || inMezzo(s, g)) continue; const m = matchStrokes(s, g, D); if (!m) continue; if (m.no) { no = true; continue; } if ((m.kind === 'pizzico' && this.R.lay[s.id] && this.R.lay[id]) || (s.usato && (m.debole || m.b === s.id))) continue; if (m.kind === 'striscia' && !m.debole) forti.push(m); m.voto = Math.abs(m.wait || 0) + (m.kind === 'pizzico' ? 500 : 0) + (m.debole ? 1000 : 0); m.tr = { [s.id]: s.p, [id]: g.p }; m.t0 = Math.min(s.u[2], g.u[2]) - 60; m.t1 = Math.max(s.d[2], g.d[2]) + 60; if (!best || m.voto < best.voto) best = m; }
     this.str.push(g); this.visti = (this.visti || []).filter(s => n - s.u[2] < 6000); this.visti.push(g);
-    if (best && !best.debole && best.kind === 'striscia') return this.collega(best, best.b === id ? [g] : []); // strisciata continua: da qui può proseguire
+    if (forti.length > 1) { this.str = []; this.forse = null; this.R.err = 'Due strisciate insieme: rifatele una alla volta.'; this.push(); return; }
+    if (best && !best.debole && best.kind === 'striscia') { g.usato = true; return this.collega(best, best.b === id ? [g] : []); } // strisciata continua: da qui può proseguire
     // casi incerti (dito interrotto, pizzico, gesto storto): si aspetta un attimo, potrebbe arrivare la strisciata vera
     if (best && (!this.forse?.m || best.voto < this.forse.m.voto)) this.forse = { m: best, t: n + 700 }; else if (no && !this.forse) this.forse = { t: n + 900 };
   }
   mappa() { return Object.fromEntries(this.devs(this.on.map(p => p.id)).map(d => [d.id, d])); }
-  dubbio() { const f = this.forse; this.forse = null; if (!this.unibile) return; if (f.m) return this.collega(f.m, this.str); this.R.err = 'Non ho capito la strisciata: passa sul bordo in comune, andando dritto.'; this.push(); }
+  dubbio() { const f = this.forse; this.forse = null; if (!this.unibile) return; if (f.m) return this.collega(f.m, this.str); this.R.err = 'Non ho capito la strisciata: parti da metà schermo, passa dritto sul bordo in comune e arriva a metà dell’altro.'; this.push(); }
   // telefoni collegati al master senza passare da b
   senza(b, L) { const s = new Set([this.me, ...this.fissi.filter(i => i !== b)]); for (let ch = true; ch;) { ch = false; for (const k of L) if (k.a !== b && k.b !== b && s.has(k.a) !== s.has(k.b)) { s.add(k.a); s.add(k.b); ch = true; } } return s; }
   sistema() { const E = this.mappa(), l = this.R.lay; for (const i in E) if (!l[i]) delete E[i]; for (const [i, q] of Object.entries(disponi(E, this.legami, this.me, this.fissi))) l[i] = { x: q.x, y: q.y, r: q.r, s: q.s }; }
