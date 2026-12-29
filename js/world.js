@@ -170,7 +170,7 @@ export function matchStrokes(a, b, devs) {
     return { kind: 'pizzico', a: a.id, b: b.id, ea, eb, pa: a.u, pb: b.u, va: NB[ea], vb: NB[eb].map(v => -v), giri: [[(ea + 2 - eb + 4) % 4, 0]] };
   }
   const [f0, s0] = a.d[2] + a.u[2] < b.d[2] + b.u[2] ? [a, b] : [b, a], r = unVerso(f0, s0, devs); if (r && !r.no) return r;
-  if (s0.u[2] - f0.d[2] < 500) { const q = unVerso(s0, f0, devs); if (q && !q.no && !q.debole) return q; } // orologi sfasati: decide la geometria
+  if (s0.u[2] - f0.d[2] < 500) { const q = unVerso(s0, f0, devs); if (q && !q.no && (!q.debole || q.ingresso)) return q; } // orologi sfasati: decide la geometria
   return r;
 }
 function unVerso(f, s, devs) {
@@ -178,6 +178,11 @@ function unVerso(f, s, devs) {
   const dura = g => Math.max(16, g.u[2] - g.d[2]), ferma = g => len(g) < 25; // corta: valida, ma la strisciata vera può ancora correggerla
   const vf = mossa(f), vs = mossa(s), lf = len(f), ls = len(s);
   // un tocco quasi fermo non dice da che parte andava il dito: meglio far ripetere che indovinare il verso
+  // Il sistema può prendersi il dito che entra dal bordo (gesto "indietro" e simili): alla pagina arriva solo il primo contatto, poi l'annullo.
+  // Basta quello: il bordo d'ingresso è quello toccato, la direzione è quella con cui il dito è uscito dall'altro telefono.
+  if (s.x && ls < 45 && lf >= 45 && dura(s) < 500 && wait > -150 && wait < 450) { const D = profondo(S, s.d), eb = vicino(S, s.d), ea = varco(F, f.u, vf, 70);
+    if (ea !== null && D[eb] < 60 && Math.min(...D.filter((_, i) => i !== eb)) > 70) { const q = (ea + 2 - eb + 4) % 4, va = vf.map(x => x / lf), c = Math.cos(-q * Math.PI / 2), z = Math.sin(-q * Math.PI / 2);
+      return { kind: 'striscia', a: f.id, b: s.id, ea, eb, pa: taglio(F, f.u, vf, ea), pb: [s.d[0], s.d[1]], va, vb: [va[0] * c - va[1] * z, va[0] * z + va[1] * c], la: lf, lb: lf, giri: [[q, 0]], wait, debole: true, ingresso: true }; } }
   if (lf < 16 || ls < 16) { const [g, p] = lf < 16 ? [f, f.u] : [s, s.d]; return dura(g) < 500 && Math.min(...profondo(devs[g.id], p)) < 40 ? { no: true } : null; }
   // lo schermo sente il dito con un po' di ritardo: più è veloce, più lontano dal bordo comincia o finisce la traccia
   const vel = Math.max(ferma(f) ? 0 : len(f) / dura(f), ferma(s) ? 0 : len(s) / dura(s)), max = 130 + Math.min(130, vel * 60);

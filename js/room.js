@@ -91,7 +91,9 @@ export class Room {
     if (forti.length > 1) { this.str = []; this.forse = null; this.R.err = 'Due strisciate insieme: rifatele una alla volta.'; this.push(); return; }
     if (best && !best.debole && best.kind === 'striscia') { g.usato = true; return this.collega(best, best.b === id ? [g] : []); } // strisciata continua: da qui può proseguire
     // casi incerti (dito interrotto, pizzico, gesto storto): si aspetta un attimo, potrebbe arrivare la strisciata vera
-    if (best && (!this.forse?.m || best.voto < this.forse.m.voto)) this.forse = { m: best, t: n + 700 }; else if (no && !this.forse) this.forse = { t: n + 900 };
+    if (best?.ingresso && this.forse?.m?.ingresso && (best.a !== this.forse.m.a || best.b !== this.forse.m.b)) this.forse = { t: n + 900, doppio: true }; // due ingressi per la stessa uscita: non si sceglie a caso
+    else if (this.forse?.doppio) { }
+    else if (best && (!this.forse?.m || best.voto < this.forse.m.voto)) this.forse = { m: best, t: n + 700 }; else if (no && !this.forse) this.forse = { t: n + 900 };
   }
   mappa() { return Object.fromEntries(this.devs(this.on.map(p => p.id)).map(d => [d.id, d])); }
   dubbio() { const f = this.forse; this.forse = null; if (!this.unibile) return; if (f.m) return this.collega(f.m, this.str); this.R.err = 'Non ho capito la strisciata: parti da metà schermo, passa dritto sul bordo in comune e arriva a metà dell’altro.'; this.push(); }

@@ -49,7 +49,10 @@ function ospita(salvato) {
   room = r = new Room({ code, me, net, local: m => ricevi(JSON.parse(JSON.stringify(m))), say: S.say, saved: salvato, onFinish: autosalva, onSave: s => mem.set('stanza', { ...s, t: Date.now() }) });
   room.recv(me, { t: 'join', p: profilo() }); ripulisci();
 }
-function ripulisci() { document.activeElement?.blur?.(); const u = new URL(location.href); if (!LOCAL) { u.searchParams.set('t', codice); history.replaceState(null, '', u); } }
+function ripulisci() { document.activeElement?.blur?.(); const u = new URL(location.href); if (!LOCAL) { u.searchParams.set('t', codice); history.replaceState(null, '', u); if (/Android/.test(navigator.userAgent)) trappola(); } }
+/* il gesto "indietro" del sistema (un dito che entra dal bordo) non deve far uscire dal gioco */
+function trappola() { try { if (history.state?.grugno !== 1) history.pushState({ grugno: 1 }, ''); } catch { } }
+addEventListener('popstate', () => { if (R && !LOCAL && /Android/.test(navigator.userAgent)) trappola(); });
 function ricevi(m) {
   if (m.t === 'R') { if (R && !indietro && m.R.id === R.id && m.R.seq < R.seq) return; indietro = 0; const old = R; R = m.R; if (R.err && R.err !== old?.err && unibili()) Scia.fallita(now()); if (!unibili()) Scia.pulisci(); vista = 'tavolo'; P = Object.fromEntries(R.players.map(p => [p.id, p])); if (old?.gi !== R.gi) { snaps = []; evs = []; L = {}; A.clearFx(); giCur = R.gi; } mondo(); if (old?.ph !== R.ph) cambioFase(old?.ph); disegnaUI(); }
   else if (m.t === 's') { if (m.gi !== giCur || (snaps.length && m.T <= snaps.at(-1).T)) return; snaps.push(m); if (snaps.length > 24) snaps.shift(); }
@@ -140,13 +143,13 @@ addEventListener('pointermove', e => {
   const s = tocchi[e.pointerId]; if (!s) return; if (Array.isArray(s)) { if (e.clientX < 0 || e.clientY < 0 || e.clientX > innerWidth || e.clientY > innerHeight) { const q = s.at(-1), dx = e.clientX - q[0], dy = e.clientY - q[1], k = Math.min(1, dx > 0 ? (innerWidth - q[0]) / dx : dx < 0 ? -q[0] / dx : 1, dy > 0 ? (innerHeight - q[1]) / dy : dy < 0 ? -q[1] / dy : 1); s.tasto = false; s.push([q[0] + dx * k, q[1] + dy * k, quando(e)]); return gestoFine(e.pointerId, quando(e)); } /* chiude la traccia sul bordo, anche se il puntatore ha saltato dei punti */ s.push([e.clientX, e.clientY, quando(e)]); if (s.tasto && hyp(e.clientX - s[0][0], e.clientY - s[0][1]) > 14) { s.tasto = false; s.mosso = true; try { cv.setPointerCapture(e.pointerId); } catch { } } return; }
   const g = attivo(); if (g?.move) for (const q of (e.getCoalescedEvents?.().slice(-3) || [])) if (q.clientX || q.clientY) { g.move(L.E, { ...pt(q), id: e.pointerId }); return; } if (g?.move) g.move(L.E, pt(e));
 });
-const su = e => { const s = tocchi[e.pointerId]; if (!s) return; if (Array.isArray(s)) return gestoFine(e.pointerId, quando(e)); delete tocchi[e.pointerId]; const g = attivo(); if (L.E) (g || {}).up?.(L.E, pt(e)); };
+const su = e => { const s = tocchi[e.pointerId]; if (!s) return; if (Array.isArray(s)) return gestoFine(e.pointerId, quando(e), e.type === 'pointercancel'); delete tocchi[e.pointerId]; const g = attivo(); if (L.E) (g || {}).up?.(L.E, pt(e)); };
 addEventListener('pointerup', su); addEventListener('pointercancel', su);
 let strisciato = -1e9; addEventListener('click', e => { if (performance.now() - strisciato < 400) { e.stopPropagation(); e.preventDefault(); } }, true); // era una strisciata, non un clic
-function gestoFine(id, t) {
+function gestoFine(id, t, annullato) {
   const s = tocchi[id]; delete tocchi[id]; if (!s?.length || s.tasto) return; if (s.mosso) strisciato = performance.now(); const a = s[0], z = s.at(-1), vel = (p, q) => { const d = Math.max(4, q[2] - p[2]); return [(q[0] - p[0]) / d, (q[1] - p[1]) / d]; }, vicino = (from, dir) => { let i = from; while (s[i + dir] && Math.abs(s[i][2] - s[from][2]) < 70) i += dir; return s[i]; };
   const pochi = s.filter((_, i) => i % Math.ceil(s.length / 13) === 0 || i === s.length - 1).map(q => [Math.round(q[0]), Math.round(q[1])]); Scia.aggiungi(pochi, now());
-  manda({ t: 'gesto', g: { p: pochi, d: a, u: [z[0], z[1], t], dv: vel(a, vicino(0, 1)), uv: vel(vicino(s.length - 1, -1), z) } });
+  manda({ t: 'gesto', g: { p: pochi, d: a, u: [z[0], z[1], t], dv: vel(a, vicino(0, 1)), uv: vel(vicino(s.length - 1, -1), z), ...(annullato ? { x: 1 } : {}) } }); // x: il sistema si è preso il dito
 }
 
 /* ---------- schede ---------- */
