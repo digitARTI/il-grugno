@@ -3,7 +3,7 @@
 // L'idea delle sfere che si cercano da una finestra all'altra viene da multipleWindow3dScene di Bjørn Staal.
 import * as A from './art.js';
 import { clamp, hyp, rng } from './world.js';
-export const ANTICIPO = 60000, CHIUSO = 11000; // il conto comincia un minuto prima; negli ultimi 11 secondi non si aggiungono più telefoni
+export const ANTICIPO = 60000, CHIUSO = 11000; // il conto comincia un minuto prima; negli ultimi 11 secondi compare “Tutti pronti…”
 const TAU = Math.PI * 2, dolce = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, elastico = k => k <= 0 ? 0 : k >= 1 ? 1 : 1 + 2 ** (-9 * k) * Math.sin((k * 9 - .75) * TAU / 3);
 const vede = (v, x, y, m) => x > v.x - m && x < v.x + v.w + m && y > v.y - m && y < v.y + v.h + m;
 // punti sparsi in modo uniforme su una sfera
@@ -51,8 +51,8 @@ export function conto(o) {
   A.walls(c, W, t * (s < 11 ? 3 : 1)); o.locale();
   if (s > 10) {
     A.text(c, `${Math.floor(k / 60)}:${String(k % 60).padStart(2, '0')}`, w / 2, h * .2, 84, A.C.oro);
-    const righe = o.err ? ['Non ho capito la strisciata:', 'riprova, andando dritto'] : s <= CHIUSO / 1000 ? ['Tutti pronti…'] : o.solo ? ['Avvicina il telefono agli altri', 'e striscia il dito', 'da uno all’altro'] : o.mancano ? [`Mancano ${o.mancano === 1 ? 'un telefono' : o.mancano + ' telefoni'}:`, 'strisciate per unirli'] : ['Tutti uniti.', 'Alzate i bicchieri!'];
-    righe.forEach((q, i) => scritta(c, q, w / 2, h * .78 + i * 36, 31, w * .86, o.err ? '#ff8a80' : A.C.crema));
+    const righe = s <= CHIUSO / 1000 ? ['Tutti pronti…'] : o.solo ? ['Questo telefono non è', 'unito al tavolo:', 'brinda da qui'] : ['Tutti uniti.', 'Alzate i bicchieri!']; // a mezzanotte non si uniscono più telefoni: si fa prima, con le foto
+    righe.forEach((q, i) => scritta(c, q, w / 2, h * .78 + i * 36, 31, w * .86, A.C.crema));
   } else { A.text(c, k, w / 2, h - 88, 62, k <= 3 ? '#ff5a5a' : A.C.oro); A.text(c, 'Tutti insieme!', w / 2, h - 40, 30, A.C.crema); }
 }
 

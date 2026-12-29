@@ -146,55 +146,7 @@ export function segDist(px, py, x1, y1, x2, y2) {
 /* ---------- Calibrazione ---------- */
 // bordi locali: 0 alto, 1 destra, 2 basso, 3 sinistra. Direzione nel mondo = (bordo + r) % 4
 const insOf = (d, e) => (e === 0 ? d.ins?.t : e === 2 ? d.ins?.b : 0) || 0;
-const NB = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-const profondo = (d, p) => [p[1], d.w - p[0], d.h - p[1], p[0]]; // distanza da ciascun bordo
-const vicino = (d, p) => { const D = profondo(d, p); return D.indexOf(Math.min(...D)); };
-// Bordo attraversato dal dito nel punto p andando in direzione v: solo un bordo verso cui il dito si muove davvero.
-function varco(d, p, v, max = 130) {
-  const D = profondo(d, p), l = hyp(v[0], v[1]) || 1; let best = null, bs = 1e9;
-  NB.forEach((n, e) => { const c = (v[0] * n[0] + v[1] * n[1]) / l; if (c < .35) return; const q = Math.max(0, D[e]) + (1 - c) * 60; if (q < bs) { bs = q; best = e; } });
-  return best === null || D[best] > max ? null : best;
-}
-// Punto in cui la traiettoria taglia il bordo e.
-function taglio(d, p, v, e) { const n = NB[e], q = v[0] * n[0] + v[1] * n[1], D = profondo(d, p)[e]; return Math.abs(q) < 1e-6 ? p : [p[0] + v[0] / q * D, p[1] + v[1] / q * D]; }
 
-// Un gesto = {id, d:[x,y,t], u:[x,y,t], dv, uv} in coordinate locali e tempo comune.
-// Conta quanto si muove il dito, non se i due tocchi si sovrappongono: passando sul bordo il dito tocca entrambi gli schermi.
-// Strisciata = almeno un dito si sposta; pizzico = due dita ferme, una per telefono.
-export function matchStrokes(a, b, devs) {
-  const mossa = g => [g.u[0] - g.d[0], g.u[1] - g.d[1]], len = g => hyp(...mossa(g)), la = len(a), lb = len(b);
-  if (la < 45 && lb < 45) {
-    const ea = vicino(devs[a.id], a.u), eb = vicino(devs[b.id], b.u), insieme = Math.min(a.u[2], b.u[2]) - Math.max(a.d[2], b.d[2]), bordo = (g, p) => Math.min(...profondo(devs[g.id], p));
-    if (insieme < 140) { const [p, q] = a.u[2] < b.u[2] ? [a, b] : [b, a], t = q.d[2] - p.u[2]; return Math.max(la, lb) >= 16 && t > -200 && t < 600 && bordo(p, p.u) < 70 && bordo(q, q.d) < 70 ? { no: true } : null; } // strisciata troppo corta: meglio dirlo che tacere
-    if (insieme < 400 || bordo(a, a.u) > 70 || bordo(b, b.u) > 70 || Math.abs(a.u[2] - b.u[2]) > 350) return null; // pizzico: fermi insieme per 0,4 s, vicino al bordo, alzati insieme
-    return { kind: 'pizzico', a: a.id, b: b.id, ea, eb, pa: a.u, pb: b.u, va: NB[ea], vb: NB[eb].map(v => -v), giri: [[(ea + 2 - eb + 4) % 4, 0]] };
-  }
-  const [f0, s0] = a.d[2] + a.u[2] < b.d[2] + b.u[2] ? [a, b] : [b, a], r = unVerso(f0, s0, devs); if (r && !r.no) return r;
-  if (s0.u[2] - f0.d[2] < 500) { const q = unVerso(s0, f0, devs); if (q && !q.no && (!q.debole || q.ingresso)) return q; } // orologi sfasati: decide la geometria
-  return r;
-}
-function unVerso(f, s, devs) {
-  const mossa = g => [g.u[0] - g.d[0], g.u[1] - g.d[1]], len = g => hyp(...mossa(g)), F = devs[f.id], S = devs[s.id], wait = s.d[2] - f.u[2]; if (wait > 900 || wait < -1500) return null;
-  const dura = g => Math.max(16, g.u[2] - g.d[2]), ferma = g => len(g) < 25; // corta: valida, ma la strisciata vera può ancora correggerla
-  const vf = mossa(f), vs = mossa(s), lf = len(f), ls = len(s);
-  // un tocco quasi fermo non dice da che parte andava il dito: meglio far ripetere che indovinare il verso
-  // Il sistema può prendersi il dito che entra dal bordo (gesto "indietro" e simili): alla pagina arriva solo il primo contatto, poi l'annullo.
-  // Basta quello: il bordo d'ingresso è quello toccato, la direzione è quella con cui il dito è uscito dall'altro telefono.
-  if (s.x && ls < 45 && lf >= 45 && dura(s) < 500 && wait > -150 && wait < 450) { const D = profondo(S, s.d), eb = vicino(S, s.d), ea = varco(F, f.u, vf, 70);
-    if (ea !== null && D[eb] < 60 && Math.min(...D.filter((_, i) => i !== eb)) > 70) { const q = (ea + 2 - eb + 4) % 4, va = vf.map(x => x / lf), c = Math.cos(-q * Math.PI / 2), z = Math.sin(-q * Math.PI / 2);
-      return { kind: 'striscia', a: f.id, b: s.id, ea, eb, pa: taglio(F, f.u, vf, ea), pb: [s.d[0], s.d[1]], va, vb: [va[0] * c - va[1] * z, va[0] * z + va[1] * c], la: lf, lb: lf, giri: [[q, 0]], wait, debole: true, ingresso: true }; } }
-  if (lf < 16 || ls < 16) { const [g, p] = lf < 16 ? [f, f.u] : [s, s.d]; return dura(g) < 500 && Math.min(...profondo(devs[g.id], p)) < 40 ? { no: true } : null; }
-  // lo schermo sente il dito con un po' di ritardo: più è veloce, più lontano dal bordo comincia o finisce la traccia
-  const vel = Math.max(ferma(f) ? 0 : len(f) / dura(f), ferma(s) ? 0 : len(s) / dura(s)), max = 130 + Math.min(130, vel * 60);
-  // direzione: quella dell'intera strisciata, stabile anche se il dito rallenta sul bordo
-  const ea = varco(F, f.u, vf, max), eb = varco(S, s.d, [-vs[0], -vs[1]], max);
-  if (ea === null || eb === null) return { no: true };
-  if (wait > 500 + 1.5 * (profondo(F, f.u)[ea] + profondo(S, s.d)[eb] + 150) / Math.max(vel, .1)) return null; // troppo tempo per essere lo stesso dito
-  // verso: il dito va dritto, quindi l'angolo tra le due direzioni dice di quanti quarti è girato un telefono rispetto all'altro.
-  // I bordi toccati sono solo un indizio in più: vicino a un angolo ingannano.
-  const db = (ea + 2 - eb + 4) % 4, va = vf.map(x => x / lf), vb = vs.map(x => x / ls), an = (Math.atan2(va[1], va[0]) - Math.atan2(vb[1], vb[0])) * 2 / Math.PI, giri = [0, 1, 2, 3].map(q => { let e = Math.abs(an - q) % 4; e = Math.min(e, 4 - e); return [q, e * 2 * Math.min(1, Math.min(lf, ls) / 60) + (q === db ? 0 : .5)]; }).sort((x, y) => x[1] - y[1]);
-  return { kind: 'striscia', a: f.id, b: s.id, ea, eb, pa: taglio(F, f.u, vf, ea), pb: taglio(S, s.d, vs, eb), va, vb, la: lf, lb: ls, giri, wait, debole: ferma(f) || ferma(s) || profondo(F, f.u)[ea] > 130 || profondo(S, s.d)[eb] > 130 };
-}
 // Il telefono è fermo sul tavolo ma cambia la pagina: ruota (q quarti di giro) o compaiono/spariscono le barre
 // del browser. Resta fisso il centro dello schermo fisico, barre comprese.
 export function adatta(d, n, q = 0) {
@@ -203,8 +155,8 @@ export function adatta(d, n, q = 0) {
   N.x = a[0] - b[0]; N.y = a[1] - b[1]; return N;
 }
 // Posiziona B accanto ad A (A resta fermo).
-// Il verso è quello del legame (m.gira = quarti di giro di m.b rispetto a m.a); la posizione si trova facendo proseguire
-// dritta la linea del dito finché i due telefoni, cornici comprese, non si toccano più. Vale anche passando per un angolo.
+// Il verso è quello del legame (m.gira = quarti di giro di m.b rispetto a m.a). I due punti toccati si fanno coincidere,
+// poi B si allontana dritto dal bordo finché i due telefoni, cornici comprese, non si toccano più.
 export function attach(A, B, m) {
   const flip = m.a !== A.id, g = m.gira ?? m.giri[0][0], N = { ...B, x: 0, y: 0, r: ((A.r + (flip ? -g : g)) % 4 + 4) % 4 };
   const [pa, pb, va, vb, la, lb] = flip ? [m.pb, m.pa, m.vb.map(v => -v), m.va.map(v => -v), m.lb, m.la] : [m.pa, m.pb, m.va, m.vb, m.la, m.lb];
@@ -213,18 +165,14 @@ export function attach(A, B, m) {
   const a = fisico(A), b = fisico(N), tx = Math.abs(v[0]) < .02 ? 1e9 : ((v[0] > 0 ? a.x + a.w + GAP - b.x : a.x - GAP - b.x - b.w) / v[0]), ty = Math.abs(v[1]) < .02 ? 1e9 : ((v[1] > 0 ? a.y + a.h + GAP - b.y : a.y - GAP - b.y - b.h) / v[1]), t = Math.min(tx, ty);
   N.x += v[0] * t; N.y += v[1] * t; return N;
 }
-// La stessa linea, ma a partire da C: serve quando il dito è passato sopra C prima di arrivare al telefono N.
-export function oltre(C, A, N, m) {
-  const flip = m.a !== A.id, p = flip ? m.pb : m.pa, v = flip ? m.vb.map(x => -x) : m.va, w = toWorld(A, p[0], p[1]), d = dirToWorld(A, v[0], v[1]);
-  return { ...m, a: C.id, b: N.id, pa: toLocal(C, w[0], w[1]), va: dirToLocal(C, d[0], d[1]), pb: flip ? m.pa : m.pb, vb: flip ? m.va.map(x => -x) : m.vb, la: flip ? m.lb : m.la, lb: flip ? m.la : m.lb, gira: (N.r - C.r + 4) % 4 };
-}
 // Rettangolo dello schermo intero, comprese le strisce coperte dalle barre del browser.
 export const fisico = d => { const t = insOf(d, 0), b = insOf(d, 2); if (!t && !b) return rect(d); const p = toWorld(d, 0, -t), q = toWorld(d, d.w, d.h + b); return { id: d.id, x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: Math.abs(p[0] - q[0]), h: Math.abs(p[1] - q[1]) }; };
 // Quanta parte (0-1) del telefono più piccolo finisce sopra l'altro.
 export const sopra = (A, B) => { const a = fisico(A), b = fisico(B), ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y); return ox > 0 && oy > 0 ? ox * oy / Math.min(a.w * a.h, b.w * b.h) : 0; };
-// Dispone tutti i telefoni usando insieme tutte le strisciate. D = {id: telefono}, legami = esiti di matchStrokes, base = chi resta fermo.
+// Dispone tutti i telefoni usando insieme tutti i legami. D = {id: telefono}, legami = collegamenti tra due telefoni, base = chi resta fermo.
+// Oggi il gioco non crea più legami (niente tocchi per unire: solo foto o disposizione scelta dal master): servono solo ai tavoli salvati prima.
 // fissi = telefoni misurati con la foto: la loro posizione è già quella vera e non si tocca.
-// Prima segue i legami a partire dalla base, poi distribuisce gli errori: rispetta le strisciate, chiude le fessure, evita sovrapposizioni.
+// Prima segue i legami a partire dalla base, poi distribuisce gli errori: rispetta i legami, chiude le fessure, evita sovrapposizioni.
 export function disponi(D, legami, base, fissi = []) {
   const P = Object.fromEntries(Object.values(D).map(d => [d.id, { ...d }])), ids = Object.keys(P), L = legami.filter(m => P[m.a] && P[m.b]), fermo = new Set(fissi.filter(i => P[i])), visto = new Set(fermo), segui = (...q) => { q.forEach(i => visto.add(i)); while (q.length) { const a = q.shift(); for (const m of L) { const b = m.a === a ? m.b : m.b === a ? m.a : null; if (b === null || visto.has(b)) continue; const n = attach(P[a], P[b], m); Object.assign(P[b], { x: n.x, y: n.y, r: n.r }); visto.add(b); q.push(b); } } };
   if (P[base]) fermo.add(base); segui(...(fermo.size ? fermo : [base])); for (const i of ids) if (!visto.has(i)) segui(i);
@@ -235,7 +183,7 @@ export function disponi(D, legami, base, fissi = []) {
       const legato = legati.has(ids[i] + '|' + ids[j]), a = fisico(P[ids[i]]), b = fisico(P[ids[j]]), ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y), sx = b.x + b.w / 2 > a.x + a.w / 2 ? 1 : -1, sy = b.y + b.h / 2 > a.y + a.h / 2 ? 1 : -1;
       if (ox > -GAP && oy > -GAP) { if (ox < oy) { if (ox > -GAP) muovi(ids[i], ids[j], sx * (ox + GAP), 0, .5); } else muovi(ids[i], ids[j], 0, sy * (oy + GAP), .5); } // troppo vicini: si separano sul lato più corto
       else if (legato) continue;
-      else if (oy > .5 * Math.min(a.h, b.h) && -ox < 150) muovi(ids[i], ids[j], sx * (ox + GAP), 0, .25); // affiancati senza strisciata: si accostano
+      else if (oy > .5 * Math.min(a.h, b.h) && -ox < 150) muovi(ids[i], ids[j], sx * (ox + GAP), 0, .25); // affiancati senza un legame: si accostano
       else if (ox > .5 * Math.min(a.w, b.w) && -oy < 150) muovi(ids[i], ids[j], 0, sy * (oy + GAP), .25);
     }
   }
@@ -245,14 +193,6 @@ export function disponi(D, legami, base, fissi = []) {
 export function riscrivi(m, prima, dopo) {
   const q = (dopo.r - prima.r + 4) % 4, p = x => toLocal(dopo, ...toWorld(prima, x[0], x[1])), v = x => dirToLocal(dopo, ...dirToWorld(prima, x[0], x[1]));
   if (m.a === prima.id) return { ...m, pa: p(m.pa), va: v(m.va), gira: (m.gira - q + 4) % 4 }; if (m.b === prima.id) return { ...m, pb: p(m.pb), vb: v(m.vb), gira: (m.gira + q) % 4 }; return m;
-}
-// Strada del dito secondo la disposizione calcolata: i punti sentiti dal primo telefono, poi dritto nel secondo.
-// Non usa la traccia del secondo: se lì non coincide col tocco vero, il collegamento è sbagliato.
-export function previsione(D, m, tr) {
-  const A = D[m.a], B = D[m.b], a = (tr[m.a] || []).map(q => toWorld(A, q[0], q[1])), b = tr[m.b] || [], u = toWorld(A, m.pa[0], m.pa[1]), e = toWorld(B, m.pb[0], m.pb[1]);
-  if (m.kind === 'pizzico' || !a.length) return [u, e];
-  const lb = b.length > 1 ? hyp(b.at(-1)[0] - m.pb[0], b.at(-1)[1] - m.pb[1]) : 0, lungo = hyp(u[0] - a[0][0], u[1] - a[0][1]) > 45, v = lungo ? [u[0] - a[0][0], u[1] - a[0][1]] : [e[0] - u[0], e[1] - u[1]], l = hyp(v[0], v[1]) || 1, d = hyp(e[0] - u[0], e[1] - u[1]) + Math.max(60, lb);
-  return [...a, u, [u[0] + v[0] / l * d, u[1] + v[1] / l * d]];
 }
 function croce(list) {
   const n = list.length, out = [], metti = (d, r, lato, x, y) => { // lato: da che parte del punto (x,y) sta il telefono: 0 sopra, 1 destra, 2 sotto, 3 sinistra

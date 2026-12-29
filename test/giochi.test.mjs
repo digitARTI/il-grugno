@@ -1,16 +1,10 @@
 // node test/giochi.test.mjs : gioca partite a caso, senza schermo, su tavoli di forma diversa.
-import { makeWorld, autoLayout, moveBall, attach, matchStrokes, rect, toWorld, toLocal } from '../js/world.js';
+import { makeWorld, autoLayout, moveBall, rect, toWorld, toLocal } from '../js/world.js';
 import { GIOCHI, G as ALL } from '../js/giochi-testa.js';
 import assert from 'node:assert';
 const DIM = [[390, 760], [360, 720], [412, 800], [375, 667], [390, 664], [393, 770], [360, 740], [430, 840]];
 const tavolo = (n, f) => autoLayout(Array.from({ length: n }, (_, i) => ({ id: 'p' + i, w: DIM[i % 8][0], h: DIM[i % 8][1], s: n % 2 && i ? [1.12, .9, 1.05][i % 3] : 1 })), f); // con la foto ogni telefono ha la sua grandezza vera
 for (const r of [0, 1, 2, 3]) { const d = { x: 50, y: 70, r, s: 1.1, w: 390, h: 760 }, [a, b] = toLocal(d, ...toWorld(d, 33, 44)); assert(Math.abs(a - 33) < 1e-6 && Math.abs(b - 44) < 1e-6); }
-// strisciata: B capovolto sopra A, B di lato a destra
-{ const A = { id: 'a', x: 0, y: 0, r: 0, s: 1, w: 400, h: 800 }, B = { id: 'b', x: 0, y: 0, r: 0, s: 1, w: 400, h: 800 };
-  const up = matchStrokes({ id: 'a', d: [200, 300, 0], u: [200, 4, 200], dv: [0, -1.5], uv: [0, -1.5] }, { id: 'b', d: [100, 5, 240], u: [100, 300, 440], dv: [0, 1.5], uv: [0, 1.5] }, { a: A, b: B });
-  const n = attach(A, B, up); assert.equal(n.r, 2); assert.equal(Math.round(n.y), -846); assert.equal(Math.round(toWorld(n, 100, 0)[0]), 200);
-  const dx = matchStrokes({ id: 'a', d: [100, 400, 0], u: [397, 400, 200], dv: [1.5, 0], uv: [1.5, 0] }, { id: 'b', d: [4, 300, 240], u: [300, 300, 440], dv: [1.5, 0], uv: [1.5, 0] }, { a: A, b: B }), m = attach(A, B, dx); assert.equal(m.r, 0); assert.equal(Math.round(m.x), 446); assert.equal(Math.round(m.y), 100);
-  const pz = matchStrokes({ id: 'a', d: [340, 400, 0], u: [350, 400, 600], dv: [0, 0], uv: [0, 0] }, { id: 'b', d: [40, 380, 60], u: [40, 380, 590], dv: [0, 0], uv: [0, 0] }, { a: A, b: B }), q = attach(A, B, pz); assert.equal(pz.kind, 'pizzico'); assert.equal(Math.round(q.x), 446); assert.equal(Math.round(q.y), 20); }
 // una palla non esce mai e visita tutti gli schermi
 for (const n of [1, 2, 3, 4, 5, 8]) for (const f of [false, true]) { const W = makeWorld(tavolo(n, f)); assert(W.connected, `scollegato ${n}`); const b = { x: W.rects[0].x + 100, y: W.rects[0].y + 100, vx: 410, vy: 530, r: 20 }, seen = new Set(); for (let i = 0; i < 60 * 240; i++) { moveBall(W, b, 1 / 60); assert(W.inside(b.x, b.y)); seen.add(W.devAt(b.x, b.y)); } seen.delete(null); assert.equal(seen.size, n, `n=${n}: ${[...seen]}`); }
 const only = process.argv[2];
